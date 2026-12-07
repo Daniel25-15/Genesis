@@ -11,5 +11,6 @@ public:
     int id;
     Block(Vector3 pos, float s, int identifier, Color c);
     BoundingBox GetBoundingBox() const;
-    void Draw(Model& cubeModel, Model& metalModel, Model& metalGrate, Model& wallModel, Model& windowModel);
+    void Draw(Model& cubeModel, Model& metalModel, Model& metalGrate, Model& wallModel, Model& windowModel, Model& slopeModel);
+    static Model GenMeshSlope(float width, float height, float length);
 };

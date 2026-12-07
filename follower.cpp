@@ -1,4 +1,6 @@
 #include "follower.h"
+#include "raymath.h"
+#include <algorithm>
 
 Follower::Follower(Vector3 pos, Vector3 s, int h) {
     position = pos;
@@ -11,7 +13,7 @@ BoundingBox Follower::GetBoundingBox() const {
         { position.x + (size.x / 2), position.y + (size.y / 2), position.z + (size.z / 2) }
     };
 }
-void Follower::Move(Vector3 deltaHorizontal, const std::vector<BoundingBox>& blocks) {
+void Follower::Move(Vector3 deltaHorizontal, const std::vector<BoundingBox>& blocks, const std::vector<chunk>& worldChunks) {
     position.x += deltaHorizontal.x * speed * GetFrameTime();
     BoundingBox followerBox = GetBoundingBox();
     for (const auto& block : blocks) {
@@ -36,35 +38,67 @@ void Follower::Move(Vector3 deltaHorizontal, const std::vector<BoundingBox>& blo
             break;
         }
     }
-    float gravity = 25.0f;
+        float gravity = 25.0f;
+    float groundHeight = 0.0f;
+    bool isOnTerrain = false;
+    float bestMargin = -1.0f;
+
+    // isOnGround = false;
+
+    for (const auto& chunk : worldChunks) {
+
+        float h = chunk.GetHeightAt(position.x, position.z);
+        if (h != -9999.0f) {
+            groundHeight = h;
+            isOnTerrain = true;
+            break;
+        }
+    }
     velocityY -= gravity * GetFrameTime();
     position.y += velocityY * GetFrameTime();
-    isOnGround = false;
-    for (const auto& block : blocks) {
-        BoundingBox followerBox = GetBoundingBox();
-        if (CheckCollisionBoxes(followerBox, block)) {
-            float followerBottom = followerBox.min.y;
-            if (followerBottom <= block.max.y && (followerBottom - velocityY * GetFrameTime()) >= block.min.y - 0.5f) {
-                    position.y = block.max.y + (size.y / 2) + 0.001f;
-                    velocityY = 0.0f;
-                    isOnGround = true;
-                    break;
-            } else if (velocityY > 0.0f) {
-                position.y = block.min.y - (size.y / 2.0f) - 0.001f;
-                velocityY = 0.0f;
-                break;
-            }
-        }
-        // followerBox = GetBoundingBox();
+
+
+    float playerFeetY = position.y - (size.y / 2.0f);
+    if (isOnTerrain && playerFeetY <= groundHeight + 0.1f && velocityY <= 0.0f) {
+        position.y = groundHeight + (size.y / 2.0f);
+        velocityY = 0.0f;
+        isOnGround = true;
+    } else {
+        isOnGround = false;
     }
+
+}
+void Follower::DrawHealthBar(Camera3D camera, int maxHealth) const {
+    if (healthAmount <= 0 || maxHealth <= 0) return;
+    float topY = std::max(position.y + (size.y * 0.5f), position.y + 1.2f);
+    Vector3 worldAnchor = {
+        position.x,
+        topY + 0.5f,
+        position.z
+    };
+    Vector3 toAnchor = Vector3Subtract(worldAnchor, camera.position);
+    Vector3 forward = Vector3Normalize(Vector3Subtract(camera.target, camera.position));
+    if (Vector3DotProduct(toAnchor, forward) <= 0.0f) return;
+    Vector2 screenPos = GetWorldToScreen(worldAnchor, camera);
+    float rawRatio = static_cast<float>(healthAmount) / static_cast<float>(maxHealth);
+    float ratio = std::max(0.0f, std::min(1.0f, rawRatio));
+    int barWidth = 64;
+    int barHeight = 8;
+    int x = static_cast<int>(screenPos.x) - barWidth / 2;
+    int y = static_cast<int>(screenPos.y) - barHeight / 2;
+    DrawRectangle(x, y, barWidth, barHeight, Color{20, 20, 20, 210});
+    DrawRectangle(x, y, static_cast<int>(barWidth * ratio), barHeight, RED);
+    DrawRectangleLines(x, y, barWidth, barHeight, RAYWHITE);
 }
 void Follower::Draw(Model& model, Vector3 playerPosition) {
     float deltaX = playerPosition.x - position.x;
     float deltaZ = playerPosition.z - position.z;
     float angle = atan2f(deltaX, deltaZ) * (180.0f / PI);
+    // float angle = 0.0f;
     // angle -= 90.0f;
-    float yOffset = 0.1f;
-    Vector3 drawPosition = {position.x, position.y - yOffset, position.z};
-    DrawModelEx(model, drawPosition, (Vector3) { 0.0f, 1.0f, 0.0f }, angle, (Vector3) { 0.4f, 0.4f, 0.4f }, WHITE);
-    DrawCubeWires(position, size.x, size.y, size.z, RED);
+    float yOffset = 1.2f;
+    Vector3 drawPosition = {position.x, position.y + yOffset, position.z};
+    DrawModelEx(model, drawPosition, (Vector3) { 0.0f, 1.0f, 0.0f }, angle, (Vector3) { 0.2f, 0.2f, 0.2f }, WHITE);
+    DrawCubeWires(position, size.x, size.y, size.z, outlineColor);
+
 }

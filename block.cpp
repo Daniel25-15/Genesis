@@ -1,4 +1,5 @@
 #include "block.h"
+#include "rlgl.h"
 
 Block::Block(Vector3 pos, float s, int identifier, Color c) {
     position = pos;
@@ -12,7 +13,13 @@ BoundingBox Block::GetBoundingBox() const {
             { position.x - (size / 2), position.y - (size / 1), position.z - (size / 2) },
             { position.x + (size / 2), position.y + (size / 1), position.z + (size / 2) }
         };
-    } else {
+    } else if (id == 6) {
+        return {
+            {position.x - (size / 2), position.y - (size / 2), position.z - (size / 2)},
+            {position.x + (size / 2), position.y, position.z + (size / 2)}
+        };
+    } else
+    {
         return {
             { position.x - (size / 2), position.y - (size / 2), position.z - (size / 2) },
             { position.x + (size / 2), position.y + (size / 2), position.z + (size / 2) }
@@ -20,7 +27,47 @@ BoundingBox Block::GetBoundingBox() const {
     }
     
 }
-void Block::Draw(Model& model, Model& metalModel, Model& metalGrate, Model& wallModel, Model& windowModel) {
+Model Block::GenMeshSlope(float width, float height, float length) {
+    Mesh mesh = { 0 };
+    mesh.vertexCount = 24;
+    mesh.triangleCount = 8;
+    mesh.vertices = (float *)MemAlloc(mesh.vertexCount * 3 * sizeof(float));
+    mesh.normals = (float *)MemAlloc(mesh.vertexCount * 3 * sizeof(float));
+    mesh.texcoords = (float *)MemAlloc(mesh.vertexCount * 2 * sizeof(float));
+
+    float l = length;
+    float h = height;
+    float w = width;
+
+    float ox = -l / 2.0f;
+    float oy = -h / 2.0f;
+    float oz = -w / 2.0f;
+
+    float verts[] = {
+        ox + 0.0f, oy + 0.0f, oz + 0.0f, ox + l, oy + 0.0f, oz + 0.0f, ox + l, oy + 0.0f, oz + w,
+        ox + 0.0f, oy + 0.0f, oz + 0.0f, ox + l, oy + 0.0f, oz + w, ox + 0.0f, oy + 0.0f, oz + w,
+
+        ox + 0.0f, oy + 0.0f, oz + 0.0f, ox + 0.0f, oy + h, oz + 0.0f, ox + 0.0f, oy + h, oz + w,
+        ox + 0.0f, oy + 0.0f, oz + 0.0f, ox + 0.0f, oy + h, oz + w, ox + 0.0f, oy + 0.0f, oz + w,
+        
+        ox + 0.0f, oy + h, oz + 0.0f, ox + l, oy + 0.0f, oz + 0.0f, ox + l, oy + 0.0f, oz + w,
+        ox + 0.0f, oy + h, oz + 0.0f, ox + l, oy + 0.0f, oz + w, ox + 0.0f, oy + h, oz + w,
+
+        ox + 0.0f, oy + 0.0f, oz + 0.0f, ox + 0.0f, oy + h, oz + 0.0f, ox + l, oy + 0.0f, oz + 0.0f,
+
+        ox + 0.0f, oy + 0.0f, oz + w, ox + l, oy + 0.0f, oz + w, ox + 0.0f, oy + h, oz + w
+    };
+    for (int i = 0; i < mesh.vertexCount * 3; i++) {
+        mesh.vertices[i] = verts[i];
+        mesh.normals[i] = 0.0f;
+    }
+    for (int i = 0; i < mesh.vertexCount * 2; i++) {
+        mesh.texcoords[i] = 0.0f;
+    }
+    UploadMesh(&mesh, false);
+    return LoadModelFromMesh(mesh);
+}
+void Block::Draw(Model& model, Model& metalModel, Model& metalGrate, Model& wallModel, Model& windowModel, Model& slopeModel) {
         // Texture2D blockTexture = LoadTexture("assets/grass.png");
         // Texture2D stoneTexture = LoadTexture("assets/blocks.png");
         // model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = stoneTexture;
@@ -46,6 +93,10 @@ void Block::Draw(Model& model, Model& metalModel, Model& metalGrate, Model& wall
             DrawModel(wallModel, position, 0.175f, BROWN);
         } else if (id == 5) {
             DrawModel(windowModel, position, 0.175f, WHITE);
+        } else if (id == 6) {
+            rlDisableBackfaceCulling();
+            DrawModelEx(slopeModel, position, (Vector3) { 0.0f, 1.0f, 0.0f }, 180.0f, (Vector3) { 1.0f, 1.0f, 1.0f }, WHITE);
+            rlEnableBackfaceCulling();
         }
         else {
             // if (blockTextures[id].id > 0) {
