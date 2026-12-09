@@ -19,6 +19,8 @@ public:
     float speed = 2.0;
     int currentAmmoAmount = 15;
     inline static Vector3 playerSpawnPosition = { 0.0f, 16.5f, 0.0f };
+    float slidingCooldown = 0.0f;
+    static constexpr float slidingCooldownDuration = 1.0f;
     int healthBarAmount = 10;
     Player(Vector3 pos, Vector3 s, Color c);
     BoundingBox GetBoundingBox() const;

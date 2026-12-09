@@ -1,5 +1,5 @@
 CXX = clang++
-CXXFLAGS = -std=c++17 -I/Users/29glenn/C/raylib/src
+CXXFLAGS = -std=c++17 -I/Users/29glenn/C/raylib/src -I/Users/29glenn/C/raylib/examples/core
 
 LIBS = /Users/29glenn/C/raylib/src/libraylib.a \
        -framework OpenGL \

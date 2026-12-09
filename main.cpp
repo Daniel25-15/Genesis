@@ -9,6 +9,7 @@
 #include <iostream>
 #include <fstream>
 #include <random>
+#include <cmath>
 // #include "raygui.h"
 
 #include "block.h"
@@ -18,6 +19,9 @@
 #include "follower.h"
 #include "item.h"
 #include "cloud.h"
+
+#define RAYGUI_IMPLEMENTATION
+#include "raygui.h"
 
 std::vector<Block> allBlocks;
 std::vector<chunk> worldChunks;
@@ -34,6 +38,19 @@ bool settingsMenu = false;
 bool drawStartMenu = true;
 bool gamePaused = false;
 bool mainPauseMenu = false;
+
+struct Vec2XZ {
+    float x;
+    float z;
+};
+Vec2XZ normalizeXZ(float x, float z) {
+    float lenSquare = x * x + z * z;
+    if (lenSquare <= 0.0000001f) {
+        return { 0.0f, 0.0f};
+    }
+    float invLen = 1.0f / sqrtf(lenSquare);
+    return { x * invLen, z * invLen};
+}
 
 class ad {
 public:
@@ -256,6 +273,7 @@ int main(int argc, char* argv[]) {
 
     cloudTextures[0] = LoadTexture("assets/cloudTexture.png");
     
+    Texture2D startMenuTexture = LoadTexture("assets/startMenuImage.png");
     Texture2D crosshairTexture = LoadTexture("assets/crosshair.png");
     Texture2D healthBarTexture = LoadTexture("assets/healthBar.png");
     Texture2D cokeAdTexture = LoadTexture("assets/cokeAd.png");
@@ -269,8 +287,8 @@ int main(int argc, char* argv[]) {
     Model wallModel = LoadModel("assets/brickWall.glb");
     Model windowModel = LoadModel("assets/windowWall.glb");
     Model pistolModel = LoadModel("assets/pistolModel.glb");
-    // Model followerModel = LoadModel("assets/human_new.glb");
-    Model followerModel = LoadModel("assets/armsOnlyModel.glb");
+    Model followerModel = LoadModel("assets/human_new.glb");
+    // Model followerModel = LoadModel("assets/armsOnlyModel.glb");
 
     Sound gunShotOne = LoadSound("assets/gunShotOne.mp3");
     cubeModel.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = blockTextures[0];
@@ -290,6 +308,10 @@ int main(int argc, char* argv[]) {
 
     bool weaponFired = false;
     bool freeCamera = false;
+
+    bool oldMenuSystem = false;
+
+    bool enableHud = true;
 
     float standingHeight = 1.8f;
     float crouchingHeight = 1.2f;
@@ -353,6 +375,8 @@ int main(int argc, char* argv[]) {
         
         // Vector3 movement = { camera.position.x - oldCameraPos.x, 0.0f, camera.position.z - oldCameraPos.z };
         Vector3 forward = { camera.target.x - camera.position.x, camera.target.y - camera.position.y, camera.target.z - camera.position.z};
+        Vec2XZ flatForward = normalizeXZ(forward.x, forward.z);
+        Vec2XZ flatRight = {flatForward.z, -flatForward.x};
         float forwardLength = sqrtf(forward.x * forward.x + forward.y * forward.y + forward.z * forward.z);
         if (forwardLength > 0.001f) {
             forward.x /= forwardLength;
@@ -400,12 +424,30 @@ int main(int argc, char* argv[]) {
         
         if (!gamePaused && gameStarted) {
             UpdateCamera(&camera, CAMERA_FIRST_PERSON);
+            float moveX = 0.0f;
+            float moveZ = 0.0f;
             if (IsKeyDown(KEY_LEFT_SHIFT) && !queueCrouch) {player.speed = 2.5f;} else { player.speed = 2.0f;};
+            // if (IsKeyDown(KEY_LEFT_SHIFT) && IsKeyPressed(KEY_C)) {
+            //     if (player.slidingCooldown <= 0.0f) {
+            //         player.slidingCooldown = player.slidingCooldownDuration;
+            //         movement.x += forward.x * (player.speed * 2);
+            //         movement.z += forward.z * (player.speed * 2);
+            //         std::cout<<"Sliding"<<std::endl;
+            //     }
+            // }
             if (queueCrouch || blockedAbove) {if (player.size.y == standingHeight) {player.position.y -= (standingHeight - crouchingHeight) / 2.0f;}player.size.y = crouchingHeight;} else {if (player.size.y == crouchingHeight) {player.position.y += (standingHeight - crouchingHeight) / 2.0f;}player.size.y = standingHeight;};
-            if (IsKeyDown(KEY_W)) {movement.x += forward.x * player.speed; movement.z += forward.z * player.speed;}
-            if (IsKeyDown(KEY_S)) {movement.x -= forward.x * player.speed; movement.z -= forward.z * player.speed;}
-            if (IsKeyDown(KEY_A)) {movement.x += right.x * player.speed; movement.z += right.z * player.speed;}
-            if (IsKeyDown(KEY_D)) {movement.x -= right.x * player.speed; movement.z -= right.z * player.speed; }
+            // if (IsKeyDown(KEY_W)) {movement.x += forward.x * player.speed; movement.z += forward.z * player.speed;}
+            // if (IsKeyDown(KEY_S)) {movement.x -= forward.x * player.speed; movement.z -= forward.z * player.speed;}
+            // if (IsKeyDown(KEY_A)) {movement.x += right.x * player.speed; movement.z += right.z * player.speed;}
+            // if (IsKeyDown(KEY_D)) {movement.x -= right.x * player.speed; movement.z -= right.z * player.speed; }
+            if (IsKeyDown(KEY_W)) {moveX += flatForward.x; moveZ += flatForward.z;}
+            if (IsKeyDown(KEY_S)) {moveX -= flatForward.x; moveZ -= flatForward.z;}
+            if (IsKeyDown(KEY_A)) {moveX += flatRight.x; moveZ += flatRight.z;}
+            if (IsKeyDown(KEY_D)) {moveX -= flatRight.x; moveZ -= flatRight.z; }
+            Vec2XZ moveDir = normalizeXZ(moveX, moveZ);
+            movement.x += moveDir.x * player.speed;
+            movement.z += moveDir.z * player.speed;
+
             if (IsKeyDown(KEY_SPACE) && player.isOnGround && !blockedAbove) {player.velocityY = 8.0f; player.isOnGround = false;}
             // if (IsKeyPressed(KEY_ONE)) {player.currentItem = 1;}if (IsKeyPressed(KEY_TWO)) {player.currentItem = 2;}if (IsKeyPressed(KEY_THREE)) {player.currentItem = 3;}if (IsKeyPressed(KEY_FOUR)) {player.currentItem = 4;}if (IsKeyPressed(KEY_FIVE)) {player.currentItem = 5;}if (IsKeyPressed(KEY_SIX)) {player.currentItem = 6;}if (IsKeyPressed(KEY_SEVEN)) {player.currentItem = 7;}if (IsKeyPressed(KEY_EIGHT)) {player.currentItem = 8;}if (IsKeyPressed(KEY_NINE)) {player.currentItem = 9;}
             if (IsKeyPressed(KEY_ONE)) {player.currentItemId = weapon.id;}
@@ -533,6 +575,13 @@ int main(int argc, char* argv[]) {
             }
         }
 
+        if (player.slidingCooldown > 0.0f) {
+            player.slidingCooldown -= GetFrameTime();
+            if (player.slidingCooldown < 0.0f) {
+                player.slidingCooldown = 0.0f;
+            }
+        }
+
         player.Move(movement, allColiders, allBlocks, worldChunks);
 
         if (player.healthBarAmount <= 0 || player.position.y < -50.0f) {
@@ -590,8 +639,6 @@ int main(int argc, char* argv[]) {
         };
 
         float fpsMax = 60.0f;
-
-
         BeginDrawing();
             ClearBackground(RAYWHITE);
             if (gameStarted) {
@@ -634,36 +681,73 @@ int main(int argc, char* argv[]) {
             Rectangle settingsButton = { (float)(GetScreenWidth() / 2) - 50, (float)(GetScreenHeight() / 2) + 20, 110.0f, 40.0f };
 
             Vector2 mousePoint = GetMousePosition();
-            bool isHoveringQuit = CheckCollisionPointRec(mousePoint, quitButton);
-            bool isHoveringResume = CheckCollisionPointRec(mousePoint, resumeButton);
-            bool isHoveringSettings = CheckCollisionPointRec(mousePoint, settingsButton);
-            if (isHoveringQuit  && !settingsMenu && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && gamePaused) {returnToStartMenu();}
-            if (isHoveringResume && !settingsMenu && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && gamePaused) {gamePaused = false; mainPauseMenu = false; DisableCursor();}
-            if (isHoveringSettings && !settingsMenu  && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && gamePaused) {
-                mainPauseMenu = false;
-                settingsMenu = true;
+            if (oldMenuSystem) {
+                bool isHoveringQuit = CheckCollisionPointRec(mousePoint, quitButton);
+                bool isHoveringResume = CheckCollisionPointRec(mousePoint, resumeButton);
+                bool isHoveringSettings = CheckCollisionPointRec(mousePoint, settingsButton);
+                if (isHoveringQuit  && !settingsMenu && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && gamePaused) {returnToStartMenu();}
+                if (isHoveringResume && !settingsMenu && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && gamePaused) {gamePaused = false; mainPauseMenu = false; DisableCursor();}
+                if (isHoveringSettings && !settingsMenu  && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && gamePaused) {
+                    mainPauseMenu = false;
+                    settingsMenu = true;
+                }
+                Color quitButtonColor = isHoveringQuit ? LIGHTGRAY : DARKGRAY;
+                Color resumeButtonColor = isHoveringResume ? LIGHTGRAY : DARKGRAY;
+                Color settingsButtonColor = isHoveringSettings ? LIGHTGRAY : DARKGRAY;
             }
-            Color quitButtonColor = isHoveringQuit ? LIGHTGRAY : DARKGRAY;
-            Color resumeButtonColor = isHoveringResume ? LIGHTGRAY : DARKGRAY;
-            Color settingsButtonColor = isHoveringSettings ? LIGHTGRAY : DARKGRAY;
             
             if (gamePaused) {
                 if (mainPauseMenu) {
                     int width = 300;
                     int height = 250;
                     DrawRectangle((GetScreenWidth() / 2) - (width / 2), (GetScreenHeight() / 2) - (height / 2), width, height, DARKGRAY);
-                    // DrawText(TextFormat("Game Paused"), ((GetScreenWidth() / 2) - (width / 2)) * 1.33, (GetScreenHeight() / 4), 20, BLACK);
-                    DrawRectangleRec(quitButton, quitButtonColor);
-                    DrawRectangleLines((int)quitButton.x, (int)quitButton.y, (int)quitButton.width, (int)quitButton.height, BLACK);
-                    DrawText("Exit", (int)quitButton.x + 30, (int)quitButton.y + 10, 20, WHITE);
-    
-                    DrawRectangleRec(resumeButton, resumeButtonColor);
-                    DrawRectangleLines((int)resumeButton.x, (int)resumeButton.y, (int)resumeButton.width, (int)resumeButton.height, BLACK);
-                    DrawText("Resume", (int)resumeButton.x + 15, (int)resumeButton.y + 10, 20, WHITE);
-    
-                    DrawRectangleRec(settingsButton, settingsButtonColor);
-                    DrawRectangleLines((int)settingsButton.x, (int)settingsButton.y, (int)settingsButton.width, (int)resumeButton.height, BLACK);
-                    DrawText("Settings", (int)settingsButton.x + 15, (int)settingsButton.y + 10, 20, WHITE);
+                    if (oldMenuSystem) {
+                        // DrawText(TextFormat("Game Paused"), ((GetScreenWidth() / 2) - (width / 2)) * 1.33, (GetScreenHeight() / 4), 20, BLACK);
+                        // DrawRectangleRec(quitButton, quitButtonColor);
+                        // DrawRectangleLines((int)quitButton.x, (int)quitButton.y, (int)quitButton.width, (int)quitButton.height, BLACK);
+                        // DrawText("Exit", (int)quitButton.x + 30, (int)quitButton.y + 10, 20, WHITE);
+                        
+                        // DrawRectangleRec(resumeButton, resumeButtonColor);
+                        // DrawRectangleLines((int)resumeButton.x, (int)resumeButton.y, (int)resumeButton.width, (int)resumeButton.height, BLACK);
+                        // DrawText("Resume", (int)resumeButton.x + 15, (int)resumeButton.y + 10, 20, WHITE);
+                        
+                        // DrawRectangleRec(settingsButton, settingsButtonColor);
+                        // DrawRectangleLines((int)settingsButton.x, (int)settingsButton.y, (int)settingsButton.width, (int)resumeButton.height, BLACK);
+                        // DrawText("Settings", (int)settingsButton.x + 15, (int)settingsButton.y + 10, 20, WHITE);
+                    } else {
+                        if (GuiButton((Rectangle) {
+                            (static_cast<float>(GetScreenWidth()) / 2) - 60,
+                            (static_cast<float>(GetScreenHeight()) / 2) + 20,
+                            140,
+                            30
+                        }, GuiIconText(ICON_OK_TICK, "Exit Game"))
+                        ) {
+                            gamePaused = false;
+                            gameStarted = false;
+                            mainPauseMenu = false;
+                        }
+                        if (GuiButton((Rectangle) {
+                            (static_cast<float>(GetScreenWidth()) / 2) - 60,
+                            (static_cast<float>(GetScreenHeight()) / 2) - 30,
+                            140,
+                            30
+                        }, GuiIconText(ICON_OK_TICK, "Settings"))
+                        ) {
+                            mainPauseMenu = !mainPauseMenu;
+                            settingsMenu = !settingsMenu;
+                        }
+                        if (GuiButton((Rectangle) {
+                            (static_cast<float>(GetScreenWidth()) / 2) - 60,
+                            (static_cast<float>(GetScreenHeight()) / 2) - 80,
+                            140,
+                            30
+                        }, GuiIconText(ICON_OK_TICK, "Resume"))
+                        ) {
+                            mainPauseMenu = !mainPauseMenu;
+                            gamePaused = !gamePaused;
+                            DisableCursor();
+                        }
+                    }
                 }
             }
             if (settingsMenu) {
@@ -671,75 +755,114 @@ int main(int argc, char* argv[]) {
                 int settingsMenuHeight = 300;
                 DrawRectangle((GetScreenWidth() / 2) - (settingsMenuWidth / 2), (GetScreenHeight() / 2) - (settingsMenuHeight / 2), settingsMenuWidth, settingsMenuWidth, DARKGRAY);
 
-                Rectangle exitButton = { (float)(GetScreenWidth() / 2) - 50, (float)(GetScreenHeight() / 2) - 80, 110.0f, 40.0f };
-                bool isHoveringExit = CheckCollisionPointRec(mousePoint, exitButton);
-                if (isHoveringExit && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && gamePaused && settingsMenu && gameStarted) {std::cout<<"Settings Exit"<<std::endl; settingsMenu = false; mainPauseMenu = true;}
-                if (isHoveringExit && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !gameStarted) {settingsMenu = false; drawStartMenu = true;}
-                Color exitButtonColor = isHoveringExit ? LIGHTGRAY : DARKGRAY;
+                // Rectangle exitButton = { (float)(GetScreenWidth() / 2) - 50, (float)(GetScreenHeight() / 2) - 80, 110.0f, 40.0f };
+                // bool isHoveringExit = CheckCollisionPointRec(mousePoint, exitButton);
+                // if (isHoveringExit && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && gamePaused && settingsMenu && gameStarted) {std::cout<<"Settings Exit"<<std::endl; settingsMenu = false; mainPauseMenu = true;}
+                // if (isHoveringExit && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !gameStarted) {settingsMenu = false; drawStartMenu = true;}
+                // Color exitButtonColor = isHoveringExit ? LIGHTGRAY : DARKGRAY;
 
-                DrawRectangleRec(exitButton, exitButtonColor);
-                DrawRectangleLines((int)exitButton.x, (int)exitButton.y, (int)exitButton.width, (int)exitButton.height, BLACK);
-                DrawText("exit", (int)exitButton.x + 15, (int)exitButton.y + 10, 20, WHITE);
+                // DrawRectangleRec(exitButton, exitButtonColor);
+                // DrawRectangleLines((int)exitButton.x, (int)exitButton.y, (int)exitButton.width, (int)exitButton.height, BLACK);
+                // DrawText("exit", (int)exitButton.x + 15, (int)exitButton.y + 10, 20, WHITE);
 
-
-                // fpsMax = GuiSlider((Rectangle){24, 120, 200, 20}, "Min", "Max", fpsMax, 30.0f, 120.0f);
-    
-                // enableAdsButton.Draw(50, mousePoint, toggleAds(data["ads-enabled"], data), )
+                if (GuiButton((Rectangle) {
+                    (static_cast<float>(GetScreenWidth()) / 2) - 60,
+                    (static_cast<float>(GetScreenHeight()) / 2) - 80,
+                    140,
+                    30
+                }, GuiIconText(ICON_OK_TICK, "Exit"))
+                ) {
+                    mainPauseMenu = !mainPauseMenu;
+                    settingsMenu = !settingsMenu;
+                    if (!gameStarted) {
+                        drawStartMenu = true;
+                    }
+                }
+                // int fpsMaxAmount = data["fps-limiter"];
                 const char* adsText = enabledAds ? "Ads: On" : "Ads: Off";
-                int currentFps = data["fps-limiter"];
+                float fpsSliderValue = static_cast<float>(fpsMaxAmount);
+                GuiSlider((Rectangle){
+                    (static_cast<float>(GetScreenWidth() / 2)) - 90,
+                    (static_cast<float>(GetScreenHeight() / 2)) - 30,
+                    200,
+                    20
+                }, "30", "120", &fpsSliderValue, 30.0f, 120.0f);
+                int roundedFps = static_cast<int>(fpsSliderValue);
+                if (roundedFps != fpsMaxAmount) {
+                    fpsMaxAmount = roundedFps;
+                    SetTargetFPS(fpsMaxAmount);
+                }
+                if (GuiButton((Rectangle) {
+                    (static_cast<float>(GetScreenWidth()) / 2) - 60,
+                    (static_cast<float>(GetScreenHeight()) / 2) + 20,
+                    140,
+                    30
+                }, GuiIconText(ICON_OK_TICK, adsText))
+                ) {
+                    enabledAds = !enabledAds;
+                    toggleAds(data["ads-enabled"], data);
+                }
+
+                
+                // enableAdsButton.Draw(50, mousePoint, , data), )
+                // int currentFps = data["fps-limiter"];
                 // const char* fpsText = "FPS", fpsMaxAmount;
                 if (gameStarted) {
-                    enableAdsButton.Draw(adsText, mousePoint, [&](){enabledAds = !enabledAds; toggleAds(enabledAds, data);}, gamePaused, settingsMenu);
-                    fpsIncreasButton.Draw(TextFormat("FPS: %d", currentFps), mousePoint, [&](){increaseFps(data);}, gamePaused, settingsMenu);
+                    // enableAdsButton.Draw(adsText, mousePoint, [&](){enabledAds = !enabledAds; toggleAds(enabledAds, data);}, gamePaused, settingsMenu);
+                    // fpsIncreasButton.Draw(TextFormat("FPS: %d", currentFps), mousePoint, [&](){increaseFps(data);}, gamePaused, settingsMenu);
                 }
 
             }
             // DrawRectangle(400 - 5, 225 -5, 10, 10, RED);
             if (gameStarted) {
-                int crosshairX = (GetScreenWidth() / 2) - (crosshairTexture.width / 2);
-                int crosshairY = (GetScreenHeight() / 2) - (crosshairTexture.height / 2);
-                if (!gamePaused) {DrawTexture(crosshairTexture, crosshairX, crosshairY, BLACK);}
-                // int healthBarX = (GetScreenWidth() * -1) + (healthBarTexture.width * 2.9);
-                // int healthBarY = (GetScreenHeight() * -1) + (healthBarTexture.height * 2.375);
-                float healthBarScale = 1.0f;
-                int healthBarX = 20;
-                int healthBarY = GetScreenHeight() - (healthBarTexture.height * healthBarScale) + 160;
-                DrawTexture(healthBarTexture, healthBarX, healthBarY, WHITE);
-                int healthValueY = GetScreenHeight() - (healthBarTexture.height / 4);
-                int healthBarHeight = 60;
-                for (int i = 0; i < player.healthBarAmount; i++) {
-                    if (i == 8) {healthBarHeight -= 10;} else if (i == 9) {healthBarHeight -= 25;}
-                    DrawRectangle(healthBarX + (i * 34.5) + 135, healthValueY, 20, healthBarHeight, { 25, 100, 100, 40 });
-                };
-                if (enabledAds) {ad.Draw(cokeAdTexture);}
-                if (player.currentItemId == weapon.id) {
-                    float hudPadding = 10.0f;
-                    int hudWidth = 550;
-                    int hudHeight = 175;
-                    int hudX = GetScreenWidth() - hudWidth - (int)hudPadding;
-                    int hudY = GetScreenHeight() - hudHeight - (int)hudPadding;
-                    // Rectangle hudBackground = {hudWidth, hudHeight, -100, 40};
-                    DrawRectangle(hudX, hudY, hudWidth, hudHeight, GRAY);
-                    
-                    DrawTexture(pistolHud, GetScreenWidth() / 1.75, GetScreenHeight() / 1.85, WHITE);
-                    DrawText(TextFormat("Ammo: %i", player.currentWeaponAmmo), GetScreenWidth() / 1.2, GetScreenHeight() / 1.2, 50, BLACK );
+                if (enableHud) {
+                    int crosshairX = (GetScreenWidth() / 2) - (crosshairTexture.width / 2);
+                    int crosshairY = (GetScreenHeight() / 2) - (crosshairTexture.height / 2);
+                    if (!gamePaused) {DrawTexture(crosshairTexture, crosshairX, crosshairY, BLACK);}
+                    // int healthBarX = (GetScreenWidth() * -1) + (healthBarTexture.width * 2.9);
+                    // int healthBarY = (GetScreenHeight() * -1) + (healthBarTexture.height * 2.375);
+                    float healthBarScale = 1.0f;
+                    int healthBarX = 20;
+                    int healthBarY = GetScreenHeight() - (healthBarTexture.height * healthBarScale) + 160;
+                    DrawTexture(healthBarTexture, healthBarX, healthBarY, WHITE);
+                    int healthValueY = GetScreenHeight() - (healthBarTexture.height / 4);
+                    int healthBarHeight = 60;
+                    for (int i = 0; i < player.healthBarAmount; i++) {
+                        if (i == 8) {healthBarHeight -= 10;} else if (i == 9) {healthBarHeight -= 25;}
+                        DrawRectangle(healthBarX + (i * 34.5) + 135, healthValueY, 20, healthBarHeight, { 25, 100, 100, 40 });
+                    };
+                    if (enabledAds) {ad.Draw(cokeAdTexture);}
+                    if (player.currentItemId == weapon.id) {
+                        float hudPadding = 10.0f;
+                        int hudWidth = 550;
+                        int hudHeight = 175;
+                        int hudX = GetScreenWidth() - hudWidth - (int)hudPadding;
+                        int hudY = GetScreenHeight() - hudHeight - (int)hudPadding;
+                        // Rectangle hudBackground = {hudWidth, hudHeight, -100, 40};
+                        DrawRectangle(hudX, hudY, hudWidth, hudHeight, GRAY);
+                        
+                        DrawTexture(pistolHud, GetScreenWidth() / 1.75, GetScreenHeight() / 1.85, WHITE);
+                        DrawText(TextFormat("Ammo: %i", player.currentWeaponAmmo), GetScreenWidth() / 1.2, GetScreenHeight() / 1.2, 50, BLACK );
+                    }
                 }
             }
 
             // std::cout << "Health Bar Y: " << healthBarY << std::endl;
         if (gameStarted) {
-            DrawText(TextFormat("FPS %i", GetFPS()), 10, 30, 20, BLACK);
-            DrawText(TextFormat("X: %.3f", player.position.x), 10, 50, 20, BLACK);
-            DrawText(TextFormat("Z: %.3f", player.position.z), 10, 70, 20, BLACK);
-            DrawText(TextFormat("Y: %.3f", player.position.y), 10, 90, 20, BLACK);
-            DrawText(TextFormat("Speed: %.2f", player.speed), 10, 110, 20, BLACK);
-            DrawText(TextFormat("Vector Cordinates: { %.2f, %.2f, %.2f }", player.position.x, player.position.y, player.position.z), 10, 130, 17, BLACK);
-            // DrawText(TextFormat("Follower Cordinates: { %.2f, %.2f, %.2f }", Follower.position.x, Follower.position.y, Follower.position.z), 10, 150, 17, BLACK);
-            DrawText(TextFormat("Blocks: %i", allColiders.size()), 10, 170, 20, BLACK);
-            // DrawText(TextFormat("Distance: %f", followerLength), 10, 190, 20, BLACK);
-            DrawText(TextFormat("Game Paused: %s", gamePaused ? "True" : "False"), 10, 210, 20, BLACK);
-            DrawText(TextFormat("Followers: %i", followers.size()), 10, 240, 20, BLACK);
-            DrawText(TextFormat("Dev Build Number 0.012 - NOT COMPLETE"), 10, 10, 20, BLACK);
+            if (enableHud) {
+                DrawText(TextFormat("FPS %i", GetFPS()), 10, 30, 20, BLACK);
+                DrawText(TextFormat("X: %.3f", player.position.x), 10, 50, 20, BLACK);
+                DrawText(TextFormat("Z: %.3f", player.position.z), 10, 70, 20, BLACK);
+                DrawText(TextFormat("Y: %.3f", player.position.y), 10, 90, 20, BLACK);
+                DrawText(TextFormat("Speed: %.2f", player.speed), 10, 110, 20, BLACK);
+                DrawText(TextFormat("Vector Cordinates: { %.2f, %.2f, %.2f }", player.position.x, player.position.y, player.position.z), 10, 130, 17, BLACK);
+                // DrawText(TextFormat("Follower Cordinates: { %.2f, %.2f, %.2f }", Follower.position.x, Follower.position.y, Follower.position.z), 10, 150, 17, BLACK);
+                DrawText(TextFormat("Blocks: %i", allColiders.size()), 10, 170, 20, BLACK);
+                // DrawText(TextFormat("Distance: %f", followerLength), 10, 190, 20, BLACK);
+                DrawText(TextFormat("Game Paused: %s", gamePaused ? "True" : "False"), 10, 210, 20, BLACK);
+                DrawText(TextFormat("Followers: %i", followers.size()), 10, 240, 20, BLACK);
+                DrawText(TextFormat("Dev Build Number 0.012 - NOT COMPLETE"), 10, 10, 20, BLACK);
+            }
         }
         if (!gameStarted) {
             int widthStartMenu = 500;
@@ -747,17 +870,68 @@ int main(int argc, char* argv[]) {
             const char* adsText = enabledAds ? "Ads: On" : "Ads: Off";
             int currentFps = data["fps-limiter"];
             if (drawStartMenu) {
-                DrawRectangle((GetScreenWidth() / 1.25) - (widthStartMenu / 2), (GetScreenHeight() / 2) - (heightStartMenu / 2), widthStartMenu, heightStartMenu, DARKGRAY);
+                // DrawRectangle((GetScreenWidth() / 1.25) - (widthStartMenu / 2), (GetScreenHeight() / 2) - (heightStartMenu / 2), widthStartMenu, heightStartMenu, DARKGRAY);
+                DrawTexture(startMenuTexture, 0, 0, WHITE);
                 if (!settingsMenu) {
-                    startGameButton.Draw("Start Game", mousePoint, [&](){startGame();}, gamePaused, settingsMenu);
-                    startMenuSettingsButton.Draw("Settings", mousePoint, [&](){goToSettings();}, gamePaused, settingsMenu);
-                    exitGameButton.Draw("Quit", mousePoint, [&](){quick_exit(0);}, gamePaused, settingsMenu);
+                    // startGameButton.Draw("Start Game", mousePoint, [&](){startGame();}, gamePaused, settingsMenu);
+                    if (GuiButton((Rectangle) {
+                        (static_cast<float>(GetScreenWidth()) / 2) + 375,
+                        (static_cast<float>(GetScreenHeight()) / 2) - 50,
+                        140,
+                        40
+                    }, GuiIconText(ICON_OK_TICK, "Start Game"))
+                    ) {
+                        startGame();
+                    }
+                    if (GuiButton((Rectangle) {
+                        (static_cast<float>(GetScreenWidth()) / 2) + 375,
+                        (static_cast<float>(GetScreenHeight()) / 2) + 0,
+                        140,
+                        40
+                    }, GuiIconText(ICON_OK_TICK, "Settings"))
+                    ) {
+                        goToSettings();
+                    }
+                    if (GuiButton((Rectangle) {
+                        (static_cast<float>(GetScreenWidth()) / 2) + 375,
+                        (static_cast<float>(GetScreenHeight()) / 2) + 50,
+                        140,
+                        40
+                    }, GuiIconText(ICON_OK_TICK, "Quit"))
+                    ) {
+                        quick_exit(0);
+                    }
+                    // startMenuSettingsButton.Draw("Settings", mousePoint, [&](){goToSettings();}, gamePaused, settingsMenu);
+                    // exitGameButton.Draw("Quit", mousePoint, [&](){quick_exit(0);}, gamePaused, settingsMenu);
                 }
             }
             if (settingsMenu && !drawStartMenu) {
                 // std::cout<<"Settings menu enabled " << std::endl;
-                enableAdsButtonStartMenu.Draw(adsText, mousePoint, [&](){enabledAds = !enabledAds; toggleAds(enabledAds, data);}, gamePaused, settingsMenu);
-                fpsIncreasButtonStartMenu.Draw(TextFormat("FPS: %d", currentFps), mousePoint, [&](){increaseFps(data);}, gamePaused, settingsMenu);
+                // enableAdsButtonStartMenu.Draw(adsText, mousePoint, [&](){enabledAds = !enabledAds; toggleAds(enabledAds, data);}, gamePaused, settingsMenu);
+                // fpsIncreasButtonStartMenu.Draw(TextFormat("FPS: %d", currentFps), mousePoint, [&](){increaseFps(data);}, gamePaused, settingsMenu);
+                const char* adsText = enabledAds ? "Ads: On" : "Ads: Off";
+                float fpsSliderValue = static_cast<float>(fpsMaxAmount);
+                GuiSlider((Rectangle){
+                    (static_cast<float>(GetScreenWidth() / 2)) - 90,
+                    (static_cast<float>(GetScreenHeight() / 2)) - 30,
+                    200,
+                    20
+                }, "30", "120", &fpsSliderValue, 30.0f, 120.0f);
+                int roundedFps = static_cast<int>(fpsSliderValue);
+                if (roundedFps != fpsMaxAmount) {
+                    fpsMaxAmount = roundedFps;
+                    SetTargetFPS(fpsMaxAmount);
+                }
+                if (GuiButton((Rectangle) {
+                    (static_cast<float>(GetScreenWidth()) / 2) - 60,
+                    (static_cast<float>(GetScreenHeight()) / 2) + 20,
+                    140,
+                    30
+                }, GuiIconText(ICON_OK_TICK, adsText))
+                ) {
+                    enabledAds = !enabledAds;
+                    toggleAds(data["ads-enabled"], data);
+                }
             }
             // EnableCursor();
 
@@ -775,6 +949,7 @@ int main(int argc, char* argv[]) {
     UnloadTexture(blockTextures[0]);
     UnloadTexture(blockTextures[1]);
     UnloadTexture(cloudTextures[0]);
+    UnloadTexture(startMenuTexture);
     UnloadTexture(crosshairTexture);
     UnloadTexture(healthBarTexture);
     UnloadTexture(cokeAdTexture);
